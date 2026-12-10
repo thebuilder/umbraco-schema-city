@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk.Razor">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- Umbraco 17 and 18 run on .NET 10, Umbraco 19 on .NET 11 only, so the package ships both.
+         A build pinned to one Umbraco release (CI, the sample site) builds only its framework. -->
+    <TargetFrameworks Condition="$(UmbracoVersion.StartsWith('19'))">net11.0</TargetFrameworks>
+    <TargetFrameworks Condition="'$(TargetFrameworks)' == '' And '$(UmbracoVersion)' != ''">net10.0</TargetFrameworks>
+    <TargetFrameworks Condition="'$(TargetFrameworks)' == ''">net10.0;net11.0</TargetFrameworks>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <StaticWebAssetBasePath>/</StaticWebAssetBasePath>
@@ -27,13 +31,19 @@
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
 
-  <!-- One package for Umbraco 17 and 18. NuGet resolves the lowest version in the range here and
-       the host site's own reference decides what actually loads. -->
+  <!-- One package for Umbraco 17, 18 and 19, with a range per framework. NuGet resolves the lowest
+       version in the range here and the host site's own reference decides what actually loads.
+       CI overrides UmbracoVersion to build against one release. -->
+  <PropertyGroup>
+    <UmbracoVersion Condition="'$(UmbracoVersion)' == '' And '$(TargetFramework)' == 'net11.0'">[19.0.0, 20.0.0)</UmbracoVersion>
+    <UmbracoVersion Condition="'$(UmbracoVersion)' == ''">[17.0.0, 19.0.0)</UmbracoVersion>
+  </PropertyGroup>
+
   <ItemGroup>
-    <PackageReference Include="Umbraco.Cms.Api.Common" Version="[17.0.0, 19.0.0)" />
-    <PackageReference Include="Umbraco.Cms.Api.Management" Version="[17.0.0, 19.0.0)" />
-    <PackageReference Include="Umbraco.Cms.Web.Common" Version="[17.0.0, 19.0.0)" />
-    <PackageReference Include="Umbraco.Cms.Web.Website" Version="[17.0.0, 19.0.0)" />
+    <PackageReference Include="Umbraco.Cms.Api.Common" Version="$(UmbracoVersion)" />
+    <PackageReference Include="Umbraco.Cms.Api.Management" Version="$(UmbracoVersion)" />
+    <PackageReference Include="Umbraco.Cms.Web.Common" Version="$(UmbracoVersion)" />
+    <PackageReference Include="Umbraco.Cms.Web.Website" Version="$(UmbracoVersion)" />
   </ItemGroup>
 
   <ItemGroup>
@@ -41,7 +51,9 @@
     <Content Remove="Client\**" />
     <None Include="Client\backoffice\public\umbraco-package.json" Pack="false" />
     <None Include="..\..\README.md" Pack="true" PackagePath="\" Visible="false" />
-    <None Update="icon.png" Pack="true" PackagePath="\" />
+    <!-- Include, not Update: the multi-target outer build, which packs, has no default None items. -->
+    <None Remove="icon.png" />
+    <None Include="icon.png" Pack="true" PackagePath="\" />
   </ItemGroup>
 
   <ItemGroup>
@@ -55,6 +67,17 @@
        already run, as CI does. pnpm comes with Node through corepack (`corepack enable`). -->
   <Target Name="BuildClient"
           BeforeTargets="ResolveProjectStaticWebAssets"
+          DependsOnTargets="BuildClientOnce">
+    <ItemGroup>
+      <Content Include="wwwroot\**" Exclude="@(Content)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The .NET 10 and .NET 11 builds run in parallel, so a build of both runs pnpm once, in the
+       outer build, before it dispatches them. A build of one framework (the sample site's
+       reference, or a pinned UmbracoVersion) has no outer build and runs it here instead. -->
+  <Target Name="BuildClientOnce"
+          BeforeTargets="DispatchToInnerBuilds"
           Condition="'$(SkipClientBuild)' != 'true' And !Exists('$(MSBuildProjectDirectory)/wwwroot/App_Plugins/SchemaCity/workspace.js')">
     <!-- ponytail: missing output only, not a timestamp comparison against the client
          sources. Editing the client and building only the .NET side leaves stale JS, which
@@ -63,9 +86,6 @@
          installed. Client/node_modules alone can be left over from the npm client. -->
     <Exec Command="pnpm install --frozen-lockfile" WorkingDirectory="Client" Condition="!Exists('$(MSBuildProjectDirectory)/Client/clean/node_modules')" />
     <Exec Command="pnpm build" WorkingDirectory="Client" />
-    <ItemGroup>
-      <Content Include="wwwroot\**" Exclude="@(Content)" />
-    </ItemGroup>
   </Target>
 
 </Project>

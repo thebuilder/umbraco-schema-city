@@ -1,6 +1,6 @@
 # Development
 
-Use the .NET 10 SDK and Node.js 24, with `corepack enable` once so the pnpm version in the root
+Use the .NET 10 and .NET 11 SDKs and Node.js 24, with `corepack enable` once so the pnpm version in the root
 `package.json` is on the path. Every JavaScript package, the client's and the docs site's, is in
 one pnpm workspace with one `pnpm-lock.yaml` at the repository root. Run commands from the
 repository root unless a different directory is shown.
@@ -144,14 +144,17 @@ dotnet build SchemaCity.sln
 dotnet test SchemaCity.sln
 ```
 
-The demo site defaults to Umbraco 17.6.2. To build it against the other CI version:
+The demo site defaults to Umbraco 17.6.2. To build it against the other CI versions:
 
 ```bash
 dotnet build SchemaCity.sln -c Release -p:UmbracoVersion=18.1.1
+dotnet build SchemaCity.sln -c Release -p:UmbracoVersion=19.0.0
 ```
 
-The package itself keeps its dependency range of `[17.0.0, 19.0.0)`. The consuming site chooses
-the Umbraco version that runs.
+Umbraco 19 runs on .NET 11 only, so the package targets both `net10.0`, with the dependency range
+`[17.0.0, 19.0.0)`, and `net11.0`, with `[19.0.0, 20.0.0)`. A build pinned to one Umbraco version
+builds only its framework, and so do the demo site and the tests. The consuming site chooses the
+Umbraco version that runs.
 
 ## API and data
 
@@ -224,10 +227,10 @@ See [listing your package](https://docs.umbraco.com/umbraco-dxp/marketplace/list
 [The CI workflow](../.github/workflows/ci.yml) runs on pushes and pull requests and calls
 [verify](../.github/workflows/verify.yml), which the publish workflow runs too. It lints, tests and
 builds the extension and standalone demo, then builds and tests the .NET solution against Umbraco
-17.6.2 and 18.1.1. Pull requests also run the Fallow gate against their base commit.
+17.6.2, 18.1.1 and the newest 19. Pull requests also run the Fallow gate against their base commit.
 
 Each matrix job boots the demo site and checks the backoffice, the static package manifest, and
-401 responses from the API routes for anonymous callers. The 17.6.2 job also packs the extension.
+401 responses from the API routes for anonymous callers. The 17.6.2 job also packs the extension, for both frameworks.
 It checks that the package contains `workspace.js`, both variants' canvases, the README and the
 icon, has no source maps, is smaller than 1 MB, and has the same version in the nuspec and the
 manifest. It uploads the package as the `TheBuilder.SchemaCity-package` artifact.
