@@ -13,7 +13,7 @@ export const schemaCityPackage = defineUmbracoPackage({
   },
   logo: "/logo-mark.svg",
   compatibility: {
-    umbraco: ">=17 <19",
+    umbraco: ">=17 <20",
     dotnet: ">=10",
   },
   status: "preview",

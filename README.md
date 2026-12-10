@@ -30,8 +30,8 @@ to show it to every user instead. See [The 3D city](https://schema-city.thebuild
 
 | Requirement | Version |
 | --- | --- |
-| Umbraco | 17 or 18, tested on 17.6.2 and 18.1.1 |
-| .NET | 10 |
+| Umbraco | 17, 18 or 19, tested on 17.6.2, 18.1.1 and 19.0.0 |
+| .NET | 10 for Umbraco 17 and 18, 11 for Umbraco 19 |
 | Backoffice user | Access to the Settings section |
 
 ## What you can do with it

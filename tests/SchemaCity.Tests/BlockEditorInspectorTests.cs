@@ -1,3 +1,6 @@
+// The Multi Node Tree Picker and the old NumberRange are obsolete on Umbraco 19, which still runs them.
+#pragma warning disable CS0618
+
 using SchemaCity.Graph;
 using SchemaCity.Models;
 using Umbraco.Cms.Core.Models;
@@ -99,6 +102,42 @@ public class BlockEditorInspectorTests
 
         Assert.Equal([new SchemaTarget(ContentKey.ToString(), BlockEditorInspector.PickerRole)], SingleResult(dataType));
     }
+
+#if NET11_0_OR_GREATER
+    // The pickers below take over from the Multi Node Tree Picker. Their configuration types exist
+    // from Umbraco 18 or 19, so these run on the Umbraco 19 build, the one on .NET 11.
+
+    [Fact]
+    public void Index_reads_the_multiple_document_picker_allowed_types()
+    {
+        var dataType = new FakeDataType(new MultipleDocumentPickerConfiguration { AllowedContentTypeIds = $"{ContentKey},{SettingsKey}" });
+
+        Assert.Equal(
+            [new SchemaTarget(ContentKey.ToString(), BlockEditorInspector.PickerRole), new SchemaTarget(SettingsKey.ToString(), BlockEditorInspector.PickerRole)],
+            SingleResult(dataType));
+    }
+
+    [Fact]
+    public void Index_reads_the_element_and_content_picker_allowed_types()
+    {
+        var element = new FakeDataType(new ElementPickerConfiguration { AllowedContentTypeIds = ContentKey.ToString() });
+        var content = new FakeDataType(new ContentPickerConfiguration { AllowedContentTypeIds = SettingsKey.ToString() });
+
+        Assert.Equal([new SchemaTarget(ContentKey.ToString(), BlockEditorInspector.PickerRole)], SingleResult(element));
+        Assert.Equal([new SchemaTarget(SettingsKey.ToString(), BlockEditorInspector.PickerRole)], SingleResult(content));
+    }
+
+    [Fact]
+    public void Summary_reads_the_multiple_document_picker_limits()
+    {
+        var picker = new FakeDataType(new MultipleDocumentPickerConfiguration
+        {
+            ValidationLimit = new NumberRange { Min = 2, Max = null },
+        });
+
+        Assert.Equal(new Dictionary<string, object> { ["min"] = 2 }, BlockEditorInspector.Summary(picker));
+    }
+#endif
 
     [Fact]
     public void Index_leaves_out_a_data_type_with_no_targets()

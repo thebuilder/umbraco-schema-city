@@ -24,7 +24,7 @@ Every Data Type name elsewhere in the app opens this page:
 The page shows the editor's UI alias, its editor alias and its key. **Open in editor** opens the Data Type in the backoffice.
 
 - A block editor lists the Element Types it offers as content and as settings, each with the blocks of it that content stores. You can see what a move or a removal would touch before you make it. An offered Element Type that nothing stores has a dashed edge and says none stored. A key that no longer resolves says missing type. An Element Type that content still stores but the editor no longer offers gets its own row.
-- A picker lists the Document Types it allows.
+- A picker lists the Document Types it allows. That covers the Multi Node Tree Picker, the Content Picker and Element Picker from Umbraco 18, and the Multiple Document Picker that replaces the Multi Node Tree Picker in Umbraco 19.
 - Used by lists every type with a property on it, with the property aliases, the composition a composed one comes from and the type's content count. A property's name follows its alias only when it says more than the alias, and a type is marked only when it is an Element Type or a composition. Choose a type to open it in the inspector.
 - The page ends with the stored block totals, a few configuration values such as a block list's limits, and the findings about the Data Type.
 

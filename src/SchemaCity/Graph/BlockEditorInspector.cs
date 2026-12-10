@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Reflection;
 using SchemaCity.Models;
 using Umbraco.Cms.Core.Models;
 using Umbraco.Cms.Core.PropertyEditors;
@@ -9,7 +11,9 @@ namespace SchemaCity.Graph;
 /// types, so a property can say what it contains. Every block editor's configuration object
 /// exposes its rows as <see cref="IBlockConfiguration"/>, so matching on the configuration type
 /// covers Block List, Block Grid, Rich Text blocks and the single block editor in one switch,
-/// without a second list of editor aliases to keep in step.
+/// without a second list of editor aliases to keep in step. Pickers are matched the same way: the
+/// Multi Node Tree Picker by its configuration type, and the newer pickers by the allowed types
+/// they share (see <see cref="AllowedContentTypeIds"/>).
 /// </summary>
 public static class BlockEditorInspector
 {
@@ -70,10 +74,20 @@ public static class BlockEditorInspector
             },
             RichTextConfiguration c => new() { ["blocks"] = c.Blocks?.Length ?? 0 },
             SingleBlockConfiguration c => new() { ["blocks"] = c.Blocks?.Length ?? 0 },
+#pragma warning disable CS0618 // Obsolete on Umbraco 19, which still runs it; MinNumber reads the same value on every major.
             MultiNodePickerConfiguration c => new()
             {
                 ["min"] = c.MinNumber > 0 ? c.MinNumber : null,
                 ["max"] = c.MaxNumber > 0 ? c.MaxNumber : null,
+            },
+#pragma warning restore CS0618
+            // Only when a limit is set, so the Content Picker reads as before on Umbraco 18.
+            { } c when AllowedContentTypeIds(c) is not null
+                && (ValidationLimit(c, "Min"), ValidationLimit(c, "Max")) is var (min, max)
+                && (min ?? max) is not null => new()
+            {
+                ["min"] = min,
+                ["max"] = max,
             },
             _ => null,
         };
@@ -110,7 +124,10 @@ public static class BlockEditorInspector
             BlockGridConfiguration c => Blocks(c.Blocks),
             RichTextConfiguration c => Blocks(c.Blocks),
             SingleBlockConfiguration c => Blocks(c.Blocks),
+#pragma warning disable CS0618 // See Summary.
             MultiNodePickerConfiguration c => Picked(c.Filter),
+#pragma warning restore CS0618
+            { } c when AllowedContentTypeIds(c) is { } allowed => Picked(allowed),
             _ => [],
         }).Distinct().ToArray();
 
@@ -133,8 +150,9 @@ public static class BlockEditorInspector
 
     /// <summary>
     /// The Multi Node Tree Picker keeps its allowed Document Types in Filter as a comma separated
-    /// list of keys. PLAN.md section 4 says aliases; it is keys, and an entry that is not a Guid
-    /// is ignored rather than guessed at.
+    /// list of keys, and the newer pickers keep theirs the same way in allowedContentTypes. PLAN.md
+    /// section 4 says aliases; it is keys, and an entry that is not a Guid is ignored rather than
+    /// guessed at.
     /// </summary>
     private static IEnumerable<SchemaTarget> Picked(string? filter) =>
         (filter ?? string.Empty)
@@ -142,4 +160,31 @@ public static class BlockEditorInspector
             .Select(entry => Guid.TryParse(entry, out Guid key) ? key : Guid.Empty)
             .Where(key => key != Guid.Empty)
             .Select(key => new SchemaTarget(key.ToString(), PickerRole));
+
+    private static readonly ConcurrentDictionary<Type, PropertyInfo?> AllowedTypesProperty = new();
+
+    /// <summary>
+    /// The allowed types of the pickers that came after the Multi Node Tree Picker: the Content
+    /// Picker and the Element Picker from Umbraco 18, and the Multiple Document Picker that
+    /// replaces the Multi Node Tree Picker in Umbraco 19. Their configuration classes don't exist on
+    /// Umbraco 17, which this package also compiles against, so they are matched by the
+    /// <c>AllowedContentTypeIds</c> property they share rather than by type. Null when the
+    /// configuration has no such property, empty when it allows every type.
+    /// </summary>
+    private static string? AllowedContentTypeIds(object configuration)
+    {
+        PropertyInfo? property = AllowedTypesProperty.GetOrAdd(configuration.GetType(), type =>
+            type.GetProperty("AllowedContentTypeIds", BindingFlags.Public | BindingFlags.Instance) is { } found
+            && found.PropertyType == typeof(string)
+                ? found
+                : null);
+
+        return property is null ? null : property.GetValue(configuration) as string ?? string.Empty;
+    }
+
+    private static int? ValidationLimit(object configuration, string bound)
+    {
+        object? range = configuration.GetType().GetProperty("ValidationLimit")?.GetValue(configuration);
+        return range?.GetType().GetProperty(bound)?.GetValue(range) is int value && value > 0 ? value : null;
+    }
 }

@@ -3,13 +3,15 @@
 A throwaway Umbraco site that references the SchemaCity project. Use it to run the extension in a
 real backoffice and inspect the seeded graph. It is not part of the package and never ships.
 
-The project targets .NET 10. It defaults to Umbraco 17.6.2 and also builds against 18.1.1:
+It defaults to Umbraco 17.6.2 on .NET 10 and also builds against 18.1.1, and against Umbraco 19,
+which runs on .NET 11 only. The version picks the framework:
 
 ```bash
 dotnet run --project src/SchemaCity.Site -p:UmbracoVersion=18.1.1
+dotnet run --project src/SchemaCity.Site -p:UmbracoVersion=19.0.0
 ```
 
-The default command uses 17.6.2. The repository CI runs both versions.
+The default command uses 17.6.2. The repository CI runs all three majors.
 
 Run it from the repository root:
 
