@@ -95,12 +95,26 @@ public sealed class UsageCollector
         WHERE dt.propertyEditorAlias IN (@0) AND pd.textValue IS NOT NULL
         """;
 
-    /// <summary>Which Data Type each property of each content type uses, for nested block values.</summary>
+    /// <summary>
+    /// Which Data Type each property uses, for nested block values. A property comes back under the
+    /// type that declares it, so <see cref="CompositionsSql"/> is needed to know who else has it.
+    /// </summary>
     private const string PropertyDataTypesSql = """
         SELECT ct.uniqueId AS ContentTypeKey, pt.Alias AS Alias, dtn.uniqueId AS DataTypeKey
         FROM cmsPropertyType pt
         INNER JOIN umbracoNode ct ON ct.id = pt.contentTypeId
         INNER JOIN umbracoNode dtn ON dtn.id = pt.dataTypeId
+        """;
+
+    /// <summary>
+    /// Which types each content type takes properties from. Umbraco stores compositions and the
+    /// parent a type inherits from in the same table, with the source of the properties as parent.
+    /// </summary>
+    private const string CompositionsSql = """
+        SELECT child.uniqueId AS ContentTypeKey, parent.uniqueId AS ComposedKey
+        FROM cmsContentType2ContentType c
+        INNER JOIN umbracoNode child ON child.id = c.childContentTypeId
+        INNER JOIN umbracoNode parent ON parent.id = c.parentContentTypeId
         """;
 
     /// <summary>The editors whose values hold blocks. TinyMCE is the rich text alias before 14.</summary>
@@ -171,10 +185,9 @@ public sealed class UsageCollector
     {
         try
         {
-            Dictionary<(Guid, string), Guid> dataTypeOf = scope.Database
-                .Fetch<PropertyDataTypeRow>(PropertyDataTypesSql)
-                .GroupBy(r => (r.ContentTypeKey, r.Alias))
-                .ToDictionary(g => g.Key, g => g.First().DataTypeKey);
+            Dictionary<(Guid, string), Guid> dataTypeOf = DataTypesByProperty(
+                scope.Database.Fetch<PropertyDataTypeRow>(PropertyDataTypesSql),
+                scope.Database.Fetch<CompositionRow>(CompositionsSql));
 
             // Wrapped, or C# hands the array over as the params array itself and @0 binds only
             // its first alias. As one argument NPoco expands it into the IN list.
@@ -196,6 +209,43 @@ public sealed class UsageCollector
             _logger.LogWarning(exception, "Schema City: counting stored blocks failed, so the usage report has none.");
             return new BlockUsage(Partial: true, ValuesRead: 0, Unreadable: 0, ByDataType: []);
         }
+    }
+
+    /// <summary>
+    /// The Data Type of every property a content type has, its own and those it gets from its
+    /// compositions and parents. A block item names its Element Type and not the composition a
+    /// property came from, so without the composed ones a nested editor could not be placed and its
+    /// blocks would be credited to the editor around it.
+    /// </summary>
+    public static Dictionary<(Guid ContentType, string Alias), Guid> DataTypesByProperty(
+        IEnumerable<PropertyDataTypeRow> properties,
+        IEnumerable<CompositionRow> compositions)
+    {
+        ILookup<Guid, PropertyDataTypeRow> declared = properties.ToLookup(r => r.ContentTypeKey);
+        ILookup<Guid, Guid> composedOf = compositions.ToLookup(r => r.ContentTypeKey, r => r.ComposedKey);
+        Dictionary<(Guid, string), Guid> dataTypeOf = [];
+
+        foreach (Guid type in declared.Select(g => g.Key).Union(composedOf.Select(g => g.Key)))
+        {
+            // Nearest first, so a type's own property wins over one it is composed with. The seen
+            // set also ends the walk should the table ever hold a cycle.
+            HashSet<Guid> seen = [type];
+            Queue<Guid> sources = new([type]);
+            while (sources.TryDequeue(out Guid source))
+            {
+                foreach (PropertyDataTypeRow property in declared[source])
+                {
+                    dataTypeOf.TryAdd((type, property.Alias), property.DataTypeKey);
+                }
+
+                foreach (Guid composed in composedOf[source].Where(seen.Add))
+                {
+                    sources.Enqueue(composed);
+                }
+            }
+        }
+
+        return dataTypeOf;
     }
 
     /// <summary>
@@ -275,6 +325,14 @@ public sealed class UsageCollector
         public string Alias { get; set; } = string.Empty;
 
         public Guid DataTypeKey { get; set; }
+    }
+
+    public sealed class CompositionRow
+    {
+        public Guid ContentTypeKey { get; set; }
+
+        /// <summary>The composition or parent the type takes properties from.</summary>
+        public Guid ComposedKey { get; set; }
     }
 
     public sealed class ReferenceRow
