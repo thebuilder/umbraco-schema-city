@@ -23,7 +23,9 @@ public sealed class SchemaGraphBuilder :
     private readonly IDataTypeContainerService _dataTypeContainerService;
     private readonly IMediaTypeService _mediaTypeService;
     private readonly IMemberTypeService _memberTypeService;
+    private readonly Lock _gate = new();
     private SchemaGraph? _cached;
+    private int _changes;
 
     public SchemaGraphBuilder(
         IContentTypeService contentTypeService,
@@ -39,20 +41,53 @@ public sealed class SchemaGraphBuilder :
         _memberTypeService = memberTypeService;
     }
 
-    // ponytail: no lock. Two threads racing here build the graph twice and one result wins,
-    // which costs a few milliseconds. Add a Lazy if a profiler ever says it matters.
-    // ContentTypeCacheRefresherNotification covers Media and Member Types too, so the other
-    // types read here clear the cache the same way.
-    public SchemaGraph Build() => _cached ??= BuildGraph(
-        _contentTypeService.GetAll(),
-        _contentTypeService.GetContainers([]),
-        _dataTypeService.GetAllAsync().GetAwaiter().GetResult(),
-        _dataTypeContainerService.GetAllAsync().GetAwaiter().GetResult(),
-        [.. _mediaTypeService.GetAll(), .. _memberTypeService.GetAll()]);
+    // Building runs outside the lock, so two threads racing here build the graph twice and one result
+    // wins, which costs a few milliseconds. ContentTypeCacheRefresherNotification covers Media and
+    // Member Types too, so the other types read here clear the cache the same way.
+    public SchemaGraph Build()
+    {
+        int changes;
+        lock (_gate)
+        {
+            if (_cached is not null)
+            {
+                return _cached;
+            }
 
-    public void Handle(ContentTypeCacheRefresherNotification notification) => _cached = null;
+            changes = _changes;
+        }
 
-    public void Handle(DataTypeCacheRefresherNotification notification) => _cached = null;
+        SchemaGraph graph = BuildGraph(
+            _contentTypeService.GetAll(),
+            _contentTypeService.GetContainers([]),
+            _dataTypeService.GetAllAsync().GetAwaiter().GetResult(),
+            _dataTypeContainerService.GetAllAsync().GetAwaiter().GetResult(),
+            [.. _mediaTypeService.GetAll(), .. _memberTypeService.GetAll()]);
+
+        lock (_gate)
+        {
+            // A change that landed while this was being built may not be in it, so it is not kept.
+            if (changes == _changes)
+            {
+                _cached = graph;
+            }
+        }
+
+        return graph;
+    }
+
+    public void Handle(ContentTypeCacheRefresherNotification notification) => Forget();
+
+    public void Handle(DataTypeCacheRefresherNotification notification) => Forget();
+
+    private void Forget()
+    {
+        lock (_gate)
+        {
+            _cached = null;
+            _changes++;
+        }
+    }
 
     /// <summary>
     /// The whole mapping, with no services in sight, so a test can hand it content types and data

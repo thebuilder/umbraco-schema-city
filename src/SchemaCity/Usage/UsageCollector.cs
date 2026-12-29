@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using NPoco;
 using SchemaCity.Models;
 using Umbraco.Cms.Infrastructure.Scoping;
 
@@ -23,19 +24,20 @@ public sealed class UsageCollector
 
     /// <summary>
     /// Every Document Type, its content counts and its root instances. The left joins are what make
-    /// a type with no content come back as a row of zeros instead of not coming back.
+    /// a type with no content come back as a row of zeros instead of not coming back. An element in
+    /// the library is an instance too, but it has no place in the content tree, so it is never a root.
     /// </summary>
-    private const string CountsSql = """
+    private static string CountsSql(bool hasLibrary) => $"""
         SELECT ctn.uniqueId AS TypeKey,
                COUNT(c.nodeId) AS Total,
-               SUM(CASE WHEN d.published = 1 THEN 1 ELSE 0 END) AS Published,
-               SUM(CASE WHEN d.published = 0 AND n.trashed = 0 THEN 1 ELSE 0 END) AS Drafts,
+               SUM(CASE WHEN i.published = 1 THEN 1 ELSE 0 END) AS Published,
+               SUM(CASE WHEN i.published = 0 AND n.trashed = 0 THEN 1 ELSE 0 END) AS Drafts,
                SUM(CASE WHEN n.trashed = 1 THEN 1 ELSE 0 END) AS Trashed,
-               SUM(CASE WHEN n.level = 1 AND n.trashed = 0 THEN 1 ELSE 0 END) AS RootInstances
+               SUM(CASE WHEN n.level = 1 AND n.trashed = 0 AND i.isDocument = 1 THEN 1 ELSE 0 END) AS RootInstances
         FROM umbracoNode ctn
         LEFT JOIN umbracoContent c ON c.contentTypeId = ctn.id
         LEFT JOIN umbracoNode n ON n.id = c.nodeId
-        LEFT JOIN umbracoDocument d ON d.nodeId = c.nodeId
+        LEFT JOIN {Instances(hasLibrary)} i ON i.nodeId = c.nodeId
         WHERE ctn.nodeObjectType = @0
         GROUP BY ctn.uniqueId
         """;
@@ -51,13 +53,16 @@ public sealed class UsageCollector
         """;
 
     /// <summary>One row per Document Type and culture that has at least one available variant.</summary>
-    private const string CulturesSql = """
+    private static string CulturesSql(bool hasLibrary) => $"""
         SELECT ctn.uniqueId AS TypeKey, l.languageISOCode AS Culture
-        FROM umbracoDocumentCultureVariation v
+        FROM (
+            SELECT nodeId, languageId FROM umbracoDocumentCultureVariation WHERE available = 1
+            {(hasLibrary ? "UNION ALL SELECT nodeId, languageId FROM umbracoElementCultureVariation WHERE available = 1" : "")}
+        ) v
         INNER JOIN umbracoContent c ON c.nodeId = v.nodeId
         INNER JOIN umbracoNode ctn ON ctn.id = c.contentTypeId
         INNER JOIN umbracoLanguage l ON l.id = v.languageId
-        WHERE v.available = 1 AND ctn.nodeObjectType = @0
+        WHERE ctn.nodeObjectType = @0
         GROUP BY ctn.uniqueId, l.languageISOCode
         """;
 
@@ -78,21 +83,32 @@ public sealed class UsageCollector
         """;
 
     /// <summary>
-    /// Every stored value of a block editor property on the latest version of a document that is
+    /// Every stored value of a block editor property on the latest version of an instance that is
     /// not in the recycle bin. The latest version is the draft when there is one and the published
     /// version otherwise, so each item's blocks are read once. Media and members are left out,
     /// because the graph only has Document Types to show them on.
     /// </summary>
-    private const string BlockValuesSql = """
+    private static string BlockValuesSql(bool hasLibrary) => $"""
         SELECT cv.nodeId AS NodeId, dtn.uniqueId AS DataTypeKey, pd.textValue AS Value
         FROM umbracoPropertyData pd
         INNER JOIN umbracoContentVersion cv ON cv.id = pd.versionId AND cv.[current] = 1
         INNER JOIN umbracoNode n ON n.id = cv.nodeId AND n.trashed = 0
-        INNER JOIN umbracoDocument d ON d.nodeId = cv.nodeId
+        INNER JOIN {Instances(hasLibrary)} i ON i.nodeId = cv.nodeId
         INNER JOIN cmsPropertyType pt ON pt.id = pd.propertyTypeId
         INNER JOIN umbracoDataType dt ON dt.nodeId = pt.dataTypeId
         INNER JOIN umbracoNode dtn ON dtn.id = dt.nodeId
         WHERE dt.propertyEditorAlias IN (@0) AND pd.textValue IS NOT NULL
+        """;
+
+    /// <summary>
+    /// Every document and, from Umbraco 18, every element in the library. Umbraco keeps elements in
+    /// tables of their own, which Umbraco 17 does not have.
+    /// </summary>
+    private static string Instances(bool hasLibrary) => $"""
+        (
+            SELECT nodeId, published, 1 AS isDocument FROM umbracoDocument
+            {(hasLibrary ? "UNION ALL SELECT nodeId, published, 0 AS isDocument FROM umbracoElement" : "")}
+        )
         """;
 
     /// <summary>
@@ -160,6 +176,12 @@ public sealed class UsageCollector
     public UsageReport Query()
     {
         using IScope scope = _scopeProvider.CreateScope(autoComplete: true);
+        return Read(scope.Database, scope.SqlContext.SqlSyntax.DoesTableExist(scope.Database, "umbracoElement"));
+    }
+
+    /// <summary>The report from an open connection. <paramref name="hasLibrary"/> says whether it has Umbraco 18's element tables.</summary>
+    public UsageReport Read(IDatabase database, bool hasLibrary)
+    {
         // The Guid, not the string constant: nodeObjectType is a uniqueidentifier column, and
         // SQLite and SQL Server disagree about how a Guid reads back as text.
         Guid documentType = UmbracoConstants.ObjectTypes.DocumentType;
@@ -169,31 +191,31 @@ public sealed class UsageCollector
         // varies umbracoDocumentCultureVariation is empty, so the guard would buy a scan of nothing.
         UsageReport report = Aggregate(
             DateTimeOffset.UtcNow,
-            scope.Database.Fetch<CountRow>(CountsSql, documentType),
-            scope.Database.Fetch<LastEditedRow>(LastEditedSql, documentType),
-            scope.Database.Fetch<CultureRow>(CulturesSql, documentType),
-            scope.Database.Fetch<ReferenceRow>(ReferencesSql, UmbracoConstants.Conventions.RelationTypes.RelatedDocumentAlias));
+            database.Fetch<CountRow>(CountsSql(hasLibrary), documentType),
+            database.Fetch<LastEditedRow>(LastEditedSql, documentType),
+            database.Fetch<CultureRow>(CulturesSql(hasLibrary), documentType),
+            database.Fetch<ReferenceRow>(ReferencesSql, UmbracoConstants.Conventions.RelationTypes.RelatedDocumentAlias));
 
-        return report with { Blocks = CountBlocks(scope) };
+        return report with { Blocks = CountBlocks(database, hasLibrary) };
     }
 
     /// <summary>
     /// The stored block counts, streamed so the cap can stop the read part way. A failure here
     /// leaves the rest of the report standing and says the block counts are partial.
     /// </summary>
-    private BlockUsage CountBlocks(IScope scope)
+    private BlockUsage CountBlocks(IDatabase database, bool hasLibrary)
     {
         try
         {
             Dictionary<(Guid, string), Guid> dataTypeOf = DataTypesByProperty(
-                scope.Database.Fetch<PropertyDataTypeRow>(PropertyDataTypesSql),
-                scope.Database.Fetch<CompositionRow>(CompositionsSql));
+                database.Fetch<PropertyDataTypeRow>(PropertyDataTypesSql),
+                database.Fetch<CompositionRow>(CompositionsSql));
 
             // Wrapped, or C# hands the array over as the params array itself and @0 binds only
             // its first alias. As one argument NPoco expands it into the IN list.
             var clock = System.Diagnostics.Stopwatch.StartNew();
             BlockUsage blocks = BlockCounter.Count(
-                scope.Database.Query<BlockCounter.ValueRow>(BlockValuesSql, new object[] { BlockEditors }),
+                database.Query<BlockCounter.ValueRow>(BlockValuesSql(hasLibrary), new object[] { BlockEditors }),
                 dataTypeOf,
                 MaxBlockValues,
                 BlockBudget);
