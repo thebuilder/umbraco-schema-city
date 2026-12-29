@@ -3,7 +3,7 @@
 import PageLayout from "blume/components/layout/PageLayout.astro";
 import data from "blume:data";
 import { loadUmbracoPackages } from "@thebuilder/umbraco-docs";
-import { EcosystemSection, InstallCommand, LandingHero, LandingRoot } from "@thebuilder/umbraco-docs/astro";
+import { EcosystemSection, InstallCommand, LandingFooter, LandingHero, LandingRoot } from "@thebuilder/umbraco-docs/astro";
 import HeroParticles from "@thebuilder/umbraco-docs/components/HeroParticles";
 
 import "./_home/home.css";
@@ -18,9 +18,6 @@ const ecosystemPackages = await loadUmbracoPackages();
 const { config } = data;
 const installCommand = "dotnet add package TheBuilder.SchemaCity";
 const demoUrl = "https://schema-city-demo.thebuilder.dk";
-const repoUrl = schemaCityPackage.links.github;
-const nugetUrl = schemaCityPackage.links.nuget;
-const marketplaceUrl = schemaCityPackage.links.marketplace;
 
 const features = [
   {
@@ -90,6 +87,7 @@ const views = [
       accent="from above."
       description="Schema City lays your Document Types out as a city plan: a card for each type, a district for each root, and lines for allowed children, compositions, block targets and picker references. Findings flags schema problems before they ship."
       compatibility={schemaCityPackage.compatibility}
+      github={schemaCityPackage.links.github}
     >
       <HeroParticles slot="background" logo="/logo-mark.svg" />
       <Fragment slot="actions">
@@ -167,20 +165,7 @@ const views = [
     />
   </LandingRoot>
 
-  <footer class="home-footer" slot="footer">
-    <div class="shell home-footer__inner">
-      <div>
-        <strong>Schema City</strong>
-        <span>MIT licensed · built by <a href="https://github.com/thebuilder" rel="noopener">thebuilder</a></span>
-      </div>
-      <nav aria-label="Footer">
-        <a href="/overview">Docs</a>
-        <a href={repoUrl} rel="noopener">GitHub</a>
-        <a href={nugetUrl} rel="noopener">NuGet</a>
-        <a href={marketplaceUrl} rel="noopener">Marketplace</a>
-      </nav>
-    </div>
-  </footer>
+  <LandingFooter slot="footer" package={schemaCityPackage} />
 </PageLayout>
 
 <script>
