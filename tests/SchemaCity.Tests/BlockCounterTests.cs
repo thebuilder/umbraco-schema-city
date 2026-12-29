@@ -110,6 +110,37 @@ public class BlockCounterTests
         Assert.Equal(2, innerList.Items);
     }
 
+    /// <summary>
+    /// Umbraco stores a property once, under the type that declares it, while the block item names
+    /// the Element Type that was picked. Here the card gets its items from a composition of a
+    /// composition.
+    /// </summary>
+    [Fact]
+    public void Credits_blocks_in_a_composed_property_to_the_nested_editor()
+    {
+        Guid hasItems = Guid.Parse("c0000000-0000-0000-0000-000000000001");
+        Guid baseBlock = Guid.Parse("c0000000-0000-0000-0000-000000000002");
+        string value = $$"""
+            {
+              "contentData": [{ "contentTypeKey": "{{Card}}", "values": [{ "alias": "items", "value": { "contentData": [{ "contentTypeKey": "{{Quote}}" }] } }] }]
+            }
+            """;
+
+        BlockUsage usage = BlockCounter.Count(
+            [Row(1, BodyBlocks, value)],
+            UsageCollector.DataTypesByProperty(
+                [new() { ContentTypeKey = hasItems, Alias = "items", DataTypeKey = InnerList }],
+                [
+                    new() { ContentTypeKey = Guid.Parse(Card), ComposedKey = baseBlock },
+                    new() { ContentTypeKey = baseBlock, ComposedKey = hasItems },
+                ]),
+            int.MaxValue,
+            TimeSpan.FromMinutes(1));
+
+        Assert.Equal([Card], Elements(usage, BodyBlocks).Select(e => e.ElementTypeId));
+        Assert.Equal([Quote], Elements(usage, InnerList).Select(e => e.ElementTypeId));
+    }
+
     [Fact]
     public void Credits_a_nested_value_it_cannot_place_to_the_outer_editor()
     {
