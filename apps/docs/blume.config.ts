@@ -1,7 +1,7 @@
 import { docsTheme, packageSoftware } from "@thebuilder/umbraco-docs";
 import { docsHeader } from "@thebuilder/umbraco-docs/header";
 import { defineConfig } from "blume";
-import { script, vercel } from "blume/analytics";
+import { script } from "blume/analytics";
 import { schemaCityPackage } from "./umbraco-package";
 
 export default defineConfig({
@@ -38,7 +38,6 @@ export default defineConfig({
     software: packageSoftware(schemaCityPackage),
   },
   analytics: [
-    vercel(),
     // Pageflock, in the thebuilder workspace, with outbound links, downloads and 404s counted too.
     script({
       src: "https://e.pageflock.com/s.auto.js",
