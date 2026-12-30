@@ -1,4 +1,5 @@
 import { docsTheme, packageSoftware } from "@thebuilder/umbraco-docs";
+import { docsHeader } from "@thebuilder/umbraco-docs/header";
 import { defineConfig } from "blume";
 import { script, vercel } from "blume/analytics";
 import { schemaCityPackage } from "./umbraco-package";
@@ -31,6 +32,8 @@ export default defineConfig({
     // Package-owned cards are generated into public/og before Blume builds.
     // Disable Blume's generated /og routes so it cannot overwrite them.
     og: { enabled: false },
+    // Paints the empty page dark in dark mode while the styles load, instead of white.
+    metatags: { "color-scheme": "light dark" },
     // Tells search engines and AI agents what the package is, what it needs and where to get it.
     software: packageSoftware(schemaCityPackage),
   },
@@ -43,6 +46,7 @@ export default defineConfig({
       attributes: { "data-site": "schema-city-thebuilder-dk" },
     }),
   ],
+  integrations: [docsHeader()],
   // The docs family's shared accent and fonts, so every package site looks alike.
   theme: { ...docsTheme },
   agents: {
