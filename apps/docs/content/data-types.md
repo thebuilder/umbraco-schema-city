@@ -2,7 +2,7 @@
 title: Investigate a Data Type
 description: See which types use a Data Type, and what blocks content stores in a block editor.
 seo:
-  image: /og/data-types.png
+  image: /og/v2/data-types.png
 ---
 
 **Data Types** in the view switcher lists every Data Type in the site, unused ones included. Choose one to read its page beside the list, or under it when the room is narrow. The URL keeps it as `dataType=<key>`.

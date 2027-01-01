@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="65 38 126 126">
+  <!-- logo-mark.svg redrawn for 16px: only the three towers, without the ground and the streets. -->
+  <path d="M128 40.1L152.9 54.5L128 68.9L103.1 54.5Z" fill="#b47ed9"/>
+  <path d="M103.1 54.5L128 68.9V144.8L103.1 130.4Z" fill="#9657d2"/>
+  <path d="M152.9 54.5L128 68.9V144.8L152.9 130.4Z" fill="#743c9f"/>
+  <path d="M167.8 99.9L187.8 111.4L167.8 122.9L147.9 111.4Z" fill="#d981c1"/>
+  <path d="M147.9 111.4L167.8 122.9V162L147.9 150.5Z" fill="#d452a8"/>
+  <path d="M187.8 111.4L167.8 122.9V162L187.8 150.5Z" fill="#a13d82"/>
+  <path d="M88.2 79.2L108.1 90.7L88.2 102.2L68.2 90.7Z" fill="#7b85ec"/>
+  <path d="M68.2 90.7L88.2 102.2V150.5L68.2 139Z" fill="#5468e8"/>
+  <path d="M108.1 90.7L88.2 102.2V150.5L108.1 139Z" fill="#3f46b2"/>
+</svg>

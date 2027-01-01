@@ -2,7 +2,7 @@
 title: Lay out the city plan
 description: Choose how the city plan is cut into districts, and how types are placed in each one.
 seo:
-  image: /og/layout.png
+  image: /og/v2/layout.png
 ---
 
 **Group** in the toolbar over the city plan chooses how the schema is cut into districts. The choice is kept in the URL.

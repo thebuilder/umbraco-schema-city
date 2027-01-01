@@ -2,7 +2,7 @@
 title: Check content usage
 description: Colour the cards on the city plan by content count, published share, cultures, incoming references or unused types.
 seo:
-  image: /og/content-usage.png
+  image: /og/v2/content-usage.png
 ---
 
 **Lens** in the plan's toolbar colours every card by one measure of the content stored for it. The colour goes on the card's icon and tile, with a light wash over the card. Select a type to read its exact counts in the inspector.
