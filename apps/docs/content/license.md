@@ -2,7 +2,7 @@
 title: License
 description: License and source code for Schema City.
 seo:
-  image: /og/license.png
+  image: /og/v2/license.png
 ---
 
 Schema City is available under the MIT License.

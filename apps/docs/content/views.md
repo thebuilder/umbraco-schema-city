@@ -2,7 +2,7 @@
 title: Move between views
 description: Switch between the City plan, List, Tree, Matrix and Editor views, most of which show the schema without the city plan.
 seo:
-  image: /og/views.png
+  image: /og/v2/views.png
 ---
 
 Schema City shows the same schema in several views. Every view except City plan shows it as tables, a tree or a page rather than on the city plan, and the chosen view is kept in the URL, so a link opens where you left off.

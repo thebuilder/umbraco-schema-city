@@ -2,7 +2,7 @@
 title: Navigate the city plan
 description: Move around the city plan, use its toolbar and the Overview, focus a type, and use the keyboard and a screen reader.
 seo:
-  image: /og/navigation.png
+  image: /og/v2/navigation.png
 ---
 
 The city plan opens framed at a zoom where names read. A schema too big for that opens at its top left, and the **Overview** in the bottom-right corner shows the rest. Press <kbd>?</kbd> at any time for every control.
